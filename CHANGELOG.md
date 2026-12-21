@@ -27,6 +27,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 - `__version__` corrected to `0.3.0` (the `0.3.0` release left it at `0.2.1`).
+- List and search tools no longer report an empty result as an error. phpIPAM
+  answers HTTP 404 for an empty section, a search with no hits, or a module with
+  no rows. The old `"404" in str(e)` checks never matched the classified
+  `PhpIpamError`, so these cases surfaced as "Resource not found ... Check the
+  provided ID or parameters". They now return "No ... found" messages. Auth,
+  network and other failures are still reported as errors.
 
 ## [0.3.0] - 2026-09-01
 ### Added

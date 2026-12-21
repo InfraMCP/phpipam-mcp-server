@@ -202,6 +202,19 @@ def _handle_error(e: Exception, operation: str) -> str:
         return f"Resource not found for {operation}. Check the provided ID or parameters."
     return f"Error in {operation}: {error_msg}"
 
+def _empty_or_error(e: Exception, empty_message: str, operation: str) -> str:
+    """Render ``e`` for a list/search call, treating "not found" as "no results".
+
+    phpIPAM answers HTTP 404 both for a bad ID and for a query that simply
+    matches nothing (an empty section, a search with no hits, a module with no
+    rows). For list and search calls the second case is by far the most common,
+    so a not-found error is reported as ``empty_message`` instead of an error.
+    Every other failure (auth, network, config, API) is still an error.
+    """
+    if isinstance(e, PhpIpamError) and e.kind == "notfound":
+        return empty_message
+    return _handle_error(e, operation)
+
 @mcp.tool()
 def list_sections(include_fields: str = "") -> str:
     """List all IP sections from phpIPAM.
@@ -242,7 +255,7 @@ def list_sections(include_fields: str = "") -> str:
         return "No sections found"
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        return _handle_error(e, "listing sections")
+        return _empty_or_error(e, "No sections found", "listing sections")
 
 @mcp.tool()
 def get_section_subnets(section_id: str, include_usage: bool = True,
@@ -279,7 +292,13 @@ def get_section_subnets(section_id: str, include_usage: bool = True,
         return format_subnet_output(subnets, section_id, limit, truncated, include_usage)
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        return _handle_error(e, f"getting subnets for section {section_id}")
+        return _empty_or_error(
+            e,
+            f"No subnets found in section {section_id} "
+            "(phpIPAM returns 'not found' for an empty section; "
+            "check the ID with list_sections if you expected subnets)",
+            f"getting subnets for section {section_id}",
+        )
 
 @mcp.tool()
 def search_addresses(ip_or_hostname: str, limit: int = 10) -> str:
@@ -309,10 +328,12 @@ def search_addresses(ip_or_hostname: str, limit: int = 10) -> str:
         return format_address_output(addresses, ip_or_hostname, limit, truncated)
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        if "404" in str(e):
-            return f"No addresses found matching '{ip_or_hostname}'. " + \
-                   "Try searching with a complete IP address or exact hostname."
-        return _handle_error(e, f"searching for '{ip_or_hostname}'")
+        return _empty_or_error(
+            e,
+            f"No addresses found matching '{ip_or_hostname}'. "
+            "Try searching with a complete IP address or exact hostname.",
+            f"searching for '{ip_or_hostname}'",
+        )
 
 @mcp.tool()
 def search_hostname(hostname: str, limit: int = 10) -> str:
@@ -353,9 +374,12 @@ def search_hostname(hostname: str, limit: int = 10) -> str:
         return format_address_output(addresses, hostname, limit, truncated)
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        if "404" in str(e):
-            return f"No addresses found matching hostname '{hostname}'."
-        return _handle_error(e, f"searching for hostname '{hostname}'")
+        return _empty_or_error(
+            e,
+            f"No addresses found matching hostname '{hostname}'. "
+            "Use a trailing wildcard (e.g. 'web*') for a partial match.",
+            f"searching for hostname '{hostname}'",
+        )
 
 @mcp.tool()
 def get_subnet_details(subnet_id: str, include_addresses: bool = False,
@@ -413,7 +437,7 @@ def list_vlans(domain_id: str = None, limit: int = 20) -> str:
         return format_vlan_output(vlans, limit, truncated)
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        return _handle_error(e, "listing VLANs")
+        return _empty_or_error(e, "No VLANs found", "listing VLANs")
 
 @mcp.tool()
 def list_vrfs(limit: int = 20) -> str:
@@ -455,7 +479,7 @@ def list_vrfs(limit: int = 20) -> str:
         return output
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        return _handle_error(e, "listing VRFs")
+        return _empty_or_error(e, "No VRFs found", "listing VRFs")
 
 @mcp.tool()
 def list_locations(limit: int = 20) -> str:
@@ -497,7 +521,7 @@ def list_locations(limit: int = 20) -> str:
         return output
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        return _handle_error(e, "listing locations")
+        return _empty_or_error(e, "No locations found", "listing locations")
 
 @mcp.tool()
 def list_nameservers(limit: int = 20) -> str:
@@ -539,7 +563,7 @@ def list_nameservers(limit: int = 20) -> str:
         return output
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        return _handle_error(e, "listing nameservers")
+        return _empty_or_error(e, "No nameservers found", "listing nameservers")
 
 @mcp.tool()
 def search_subnets(query: str, limit: int = 10) -> str:
@@ -589,9 +613,12 @@ def search_subnets(query: str, limit: int = 10) -> str:
         return output
 
     except Exception as e:  # pylint: disable=broad-exception-caught
-        if "404" in str(e):
-            return f"No subnets found matching '{query}'"
-        return _handle_error(e, f"searching subnets for '{query}'")
+        return _empty_or_error(
+            e,
+            f"No subnets found matching '{query}'. "
+            "Search matches a full CIDR (e.g. 10.0.0.0/24) or an exact description.",
+            f"searching subnets for '{query}'",
+        )
 
 @mcp.tool()
 def create_subnet(section_id: str, subnet: str, mask: str, *, description: str = "",
